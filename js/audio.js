@@ -75,113 +75,88 @@ export class BusAudio {
     noise().connect(windHp);
     windHp.connect(this.windGain).connect(this.master);
 
-    // --- motor whine ---------------------------------------------------
-    // Electromagnetic force ripple: a clean tone whose pitch follows RPM,
-    // plus two harmonics. A lowpass keeps it from sounding like a vacuum.
+    // --- motor hum -----------------------------------------------------
+    // A real battery bus is dominated by tyre/road noise; the motor is a
+    // low, soft hum, not a high-pitched vacuum-cleaner whine.
     this.motorGain = ctx.createGain();
     this.motorGain.gain.value = 0;
     const motorLp = ctx.createBiquadFilter();
     motorLp.type = "lowpass";
-    motorLp.frequency.value = 1600;
-    motorLp.Q.value = 0.4;
+    motorLp.frequency.value = 240;
+    motorLp.Q.value = 0.5;
     motorLp.connect(this.motorGain).connect(this.master);
 
     this.motor1 = ctx.createOscillator();
     this.motor1.type = "triangle";
-    this.motor1.frequency.value = 40;
+    this.motor1.frequency.value = 24;
     const m1g = ctx.createGain();
-    m1g.gain.value = 0.55;
+    m1g.gain.value = 0.5;
     this.motor1.connect(m1g);
     m1g.connect(motorLp);
     this.motor1.start();
 
     this.motor2 = ctx.createOscillator();
     this.motor2.type = "sine";
-    this.motor2.frequency.value = 80;
+    this.motor2.frequency.value = 48;
     const m2g = ctx.createGain();
-    m2g.gain.value = 0.22;
+    m2g.gain.value = 0.14;
     this.motor2.connect(m2g);
     m2g.connect(motorLp);
     this.motor2.start();
 
     this.motor3 = ctx.createOscillator();
     this.motor3.type = "sine";
-    this.motor3.frequency.value = 120;
+    this.motor3.frequency.value = 72;
     const m3g = ctx.createGain();
-    m3g.gain.value = 0.07;
+    m3g.gain.value = 0.035;
     this.motor3.connect(m3g);
     m3g.connect(motorLp);
     this.motor3.start();
 
-    // Inverter switching tone: high, very quiet, mostly masked at speed.
+    // Inverter switching tone: low and barely audible under the road noise.
     this.inverterGain = ctx.createGain();
     this.inverterGain.gain.value = 0;
     const invBp = ctx.createBiquadFilter();
     invBp.type = "bandpass";
-    invBp.frequency.value = 950;
-    invBp.Q.value = 2.2;
+    invBp.frequency.value = 190;
+    invBp.Q.value = 1.8;
     this.inverter = ctx.createOscillator();
     this.inverter.type = "sine";
-    this.inverter.frequency.value = 950;
+    this.inverter.frequency.value = 190;
     this.inverter.connect(invBp);
     invBp.connect(this.inverterGain).connect(this.master);
     this.inverter.start();
 
     // --- AVAS (pedestrian warning) -------------------------------------
-    // Only while rolling below ~29 km/h. Soft low-frequency whir with a
-    // gentle amplitude tremolo so it reads as "vehicle", not "siren".
+    // Only while rolling below ~29 km/h. A soft, filtered-noise whir with a
+    // low hum underneath; no sirens, no fast vibrato.
     this.avasGain = ctx.createGain();
     this.avasGain.gain.value = 0;
-    this.avasTrem = ctx.createGain();
-    this.avasTrem.gain.value = 1;
-    this.avasGain.connect(this.avasTrem).connect(this.master);
-
-    const avasLfo = ctx.createOscillator();
-    avasLfo.type = "sine";
-    avasLfo.frequency.value = 6.5;
-    const avasLfoGain = ctx.createGain();
-    avasLfoGain.gain.value = 0.12;
-    avasLfo.connect(avasLfoGain);
-    avasLfoGain.connect(this.avasTrem.gain);
-    avasLfo.start();
-
-    this.avas1 = ctx.createOscillator();
-    this.avas1.type = "triangle";
-    this.avas1.frequency.value = 155;
-    const a1g = ctx.createGain();
-    a1g.gain.value = 0.6;
-    this.avas1.connect(a1g);
-    a1g.connect(this.avasGain);
-    this.avas1.start();
-
-    this.avas2 = ctx.createOscillator();
-    this.avas2.type = "sine";
-    this.avas2.frequency.value = 310;
-    const a2g = ctx.createGain();
-    a2g.gain.value = 0.28;
-    this.avas2.connect(a2g);
-    a2g.connect(this.avasGain);
-    this.avas2.start();
-
-    this.avas3 = ctx.createOscillator();
-    this.avas3.type = "sine";
-    this.avas3.frequency.value = 465;
-    const a3g = ctx.createGain();
-    a3g.gain.value = 0.08;
-    this.avas3.connect(a3g);
-    a3g.connect(this.avasGain);
-    this.avas3.start();
+    this.avasGain.connect(this.master);
 
     const avasNoise = noise();
     const avasBp = ctx.createBiquadFilter();
     avasBp.type = "bandpass";
-    avasBp.frequency.value = 600;
+    avasBp.frequency.value = 150;
     avasBp.Q.value = 0.8;
+    const avasLp = ctx.createBiquadFilter();
+    avasLp.type = "lowpass";
+    avasLp.frequency.value = 300;
     const avasNg = ctx.createGain();
-    avasNg.gain.value = 0.1;
+    avasNg.gain.value = 0.5;
     avasNoise.connect(avasBp);
-    avasBp.connect(avasNg);
+    avasBp.connect(avasLp);
+    avasLp.connect(avasNg);
     avasNg.connect(this.avasGain);
+
+    this.avasHum = ctx.createOscillator();
+    this.avasHum.type = "sine";
+    this.avasHum.frequency.value = 78;
+    const avasHumGain = ctx.createGain();
+    avasHumGain.gain.value = 0.12;
+    this.avasHum.connect(avasHumGain);
+    avasHumGain.connect(this.avasGain);
+    this.avasHum.start();
 
     // --- bus body rattle above ~30 km/h -------------------------------
     // Nem magas sistergés: a karosszéria mély, zötykölődő zaja.
@@ -207,34 +182,32 @@ export class BusAudio {
     const t = this.ctx.currentTime;
     const road = Math.min(1, v / 14);
 
-    this.rumbleGain.gain.setTargetAtTime(active ? Math.min(0.12, v * 0.009) : 0, t, 0.22);
-    this.treadGain.gain.setTargetAtTime(active ? Math.min(0.045, v * 0.004) : 0, t, 0.22);
-    this.windGain.gain.setTargetAtTime(active ? Math.min(0.032, v * v * 0.00018) : 0, t, 0.3);
+    this.rumbleGain.gain.setTargetAtTime(active ? Math.min(0.16, v * 0.011) : 0, t, 0.22);
+    this.treadGain.gain.setTargetAtTime(active ? Math.min(0.05, v * 0.0045) : 0, t, 0.22);
+    this.windGain.gain.setTargetAtTime(active ? Math.min(0.036, v * v * 0.0002) : 0, t, 0.3);
 
-    // Motor pitch tracks RPM. At standstill there is only a faint idle hum.
-    const fMotor = 32 + v * 24;
-    this.motor1.frequency.setTargetAtTime(fMotor, t, 0.12);
-    this.motor2.frequency.setTargetAtTime(fMotor * 2, t, 0.12);
-    this.motor3.frequency.setTargetAtTime(fMotor * 3, t, 0.12);
+    // Low motor hum tracks speed gently; road noise stays in front of it.
+    const fMotor = 20 + v * 2.4;
+    this.motor1.frequency.setTargetAtTime(fMotor, t, 0.18);
+    this.motor2.frequency.setTargetAtTime(fMotor * 2, t, 0.18);
+    this.motor3.frequency.setTargetAtTime(fMotor * 3, t, 0.18);
     const motorLevel = active
-      ? 0.004 + road * 0.016 + Math.abs(throttle) * 0.01
+      ? Math.min(0.03, 0.004 + road * 0.006 + Math.abs(throttle) * 0.014 + Math.min(0.5, v / 22) * 0.004)
       : 0;
-    this.motorGain.gain.setTargetAtTime(motorLevel, t, 0.18);
+    this.motorGain.gain.setTargetAtTime(motorLevel, t, 0.2);
 
-    const fInv = 600 + v * 110;
-    this.inverter.frequency.setTargetAtTime(fInv, t, 0.15);
+    const fInv = 160 + v * 5;
+    this.inverter.frequency.setTargetAtTime(fInv, t, 0.18);
     this.inverterGain.gain.setTargetAtTime(
-      active ? 0.0015 + road * 0.0022 + Math.abs(throttle) * 0.0012 : 0,
+      active ? 0.0008 + road * 0.0012 + Math.abs(throttle) * 0.0008 : 0,
       t,
-      0.2
+      0.22
     );
 
     // AVAS: off at standstill, fades in above walking pace and out by ~29 km/h.
     const avasLevel = active && v > 0.35 && v < 8 ? Math.min(1, (v - 0.35) / 1.2) * (1 - v / 8) : 0;
-    this.avasGain.gain.setTargetAtTime(avasLevel * 0.03, t, 0.15);
-    this.avas1.frequency.setTargetAtTime(150 + v * 9, t, 0.2);
-    this.avas2.frequency.setTargetAtTime(300 + v * 18, t, 0.2);
-    this.avas3.frequency.setTargetAtTime(450 + v * 27, t, 0.2);
+    this.avasGain.gain.setTargetAtTime(avasLevel * 0.014, t, 0.18);
+    this.avasHum.frequency.setTargetAtTime(76 + v * 2, t, 0.25);
 
     // Karosszéria-zötykölődés 30 km/h felett: mély zörej + ritka ütések.
     const rattle = active ? Math.max(0, Math.min(1, (v - 8) / 12)) : 0;

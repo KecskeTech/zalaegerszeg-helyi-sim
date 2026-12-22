@@ -403,15 +403,6 @@ button {
   box-shadow: 0 0 12px var(--red);
 }
 
-.light.green {
-  border-color: rgba(61, 220, 132, 0.5);
-}
-
-.light.green .lamp {
-  background: var(--green);
-  box-shadow: 0 0 12px var(--green);
-}
-
 /* ---------- vezérlés ---------- */
 #controls-hint {
   position: absolute;

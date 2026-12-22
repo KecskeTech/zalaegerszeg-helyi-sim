@@ -17,8 +17,6 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: "high-performance",
 });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -31,6 +29,26 @@ const camera = new THREE.PerspectiveCamera(
   9000
 );
 scene.add(camera);
+
+// Some embedded browsers clamp the WebGL drawing buffer below the requested
+// canvas size. In that case the viewport would only show a cropped corner of
+// the scene, so scale the pixel ratio down until it fits the real buffer.
+function resizeViewport() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const baseRatio = Math.min(2, window.devicePixelRatio || 1);
+  renderer.setPixelRatio(baseRatio);
+  renderer.setSize(w, h);
+  const gl = renderer.getContext();
+  const fitted = gl.drawingBufferWidth / renderer.domElement.width;
+  if (fitted > 0 && fitted < 0.999) {
+    renderer.setPixelRatio(Math.max(0.25, baseRatio * fitted));
+    renderer.setSize(w, h);
+  }
+}
+resizeViewport();
 
 const { sun } = buildCity(scene, CITY);
 
@@ -534,25 +552,16 @@ function updateHud(st, light) {
   ui.pax.textContent = passengers.onboard;
   ui.progressText.textContent = `${fmtKm(st.progress)} / ${fmtKm(route.length)}`;
 
-  if (light && light.d < 62 && light.d > -2) {
+  // Only warn on red/yellow; a green light needs no "go" badge.
+  if (light && light.d < 62 && light.d > -2 && light.state !== "green") {
     ui.light.classList.remove("hidden");
-    ui.light.classList.toggle("green", light.state === "green");
-    ui.lightText.textContent =
-      light.state === "red"
-        ? "PIROS – állj meg"
-        : light.state === "yellow"
-          ? "SÁRGA – lassíts"
-          : "ZÖLD – mehetsz";
+    ui.lightText.textContent = light.state === "red" ? "PIROS – állj meg" : "SÁRGA – lassíts";
   } else {
     ui.light.classList.add("hidden");
   }
 }
 
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+window.addEventListener("resize", resizeViewport);
 
 // kezdő pozíció a busznak (még rejtett)
 driver.x = 0;

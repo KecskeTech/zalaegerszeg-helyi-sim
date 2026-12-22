@@ -82,13 +82,41 @@ for (const s of stopNodes) {
   if (!stopsByName.has(s.name)) stopsByName.set(s.name, []);
   stopsByName.get(s.name).push(s);
 }
+// A menetrendben használt hivatalos megállónevek, amelyek az OSM-ben más
+// néven szerepelnek. Az aliast ugyanarra a koordinátára vesszük fel.
+const STOP_ALIASES = {
+  "Kórház": "Kórház, Göcseji út",
+  "Kórház főbejárat": "Kórház, Göcseji út",
+  "Csertán Sándor utca": "Zalaegerszeg, Csertán Sándor utca",
+  "Fiú-diákotthon": "Fiú diákotthon",
+  "Gyógyszertár (Kossuth utca)": "Gyógyszertár, Kossuth út",
+  "Kertváros, Liszt Ferenc Általános Isk.": "Kertváros, Liszt Ferenc Általános Iskola",
+  "Kertváros, Eötvös József Általános Isk.": "Eötvös József Általános Iskola",
+  "Kertváros, autóbusz-forduló": "Kertvárosi forduló H",
+  "Hegyalja utca - Pálóczi utca": "Hegyalja utca - Pálóczi utca buszmegálló",
+  "Autóbusz-állomás": "Zalaegerszeg, autóbusz-állomás",
+  "Pózva, Külsőkórház bejárati út": "Zalaegerszeg, Pózva, Külsőkórház, bejárati út",
+  "Pózva, autóbusz-forduló": "Pózva autóbusz-forduló",
+  "Zalaco Zrt.": "ZALACO Zrt.",
+  "Báthory utca - Wlassics Gyula utca": "Báthory utca - Wlassics utca",
+};
+for (const [alias, source] of Object.entries(STOP_ALIASES)) {
+  const base = stopsByName.get(source);
+  if (!base || !base.length) {
+    console.warn("!! hiányzó alias-forrás:", source, "->", alias);
+    continue;
+  }
+  const x = base.reduce((a, s) => a + s.x, 0) / base.length;
+  const z = base.reduce((a, s) => a + s.z, 0) / base.length;
+  stopsByName.set(alias, [{ id: "alias-" + alias, name: alias, x, z }]);
+}
 const stopList = [...stopsByName.entries()]
   .map(([name, arr]) => ({
     n: name,
     x: +(arr.reduce((a, s) => a + s.x, 0) / arr.length).toFixed(1),
     z: +(arr.reduce((a, s) => a + s.z, 0) / arr.length).toFixed(1),
   }))
-  .sort((a, b) => a.n.localeCompare(b.n, "hu"));
+  .sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0));
 
 // ---------- utak / épületek / zöldfelületek ----------
 const WAY_WIDTH = {
@@ -331,21 +359,20 @@ function astar(graph, startId, goalId) {
 function pathPoints(graph, nodePath) {
   return nodePath.map((id) => [graph.nodes[id].x, graph.nodes[id].z]);
 }
-// ---------- járatok (valós menetrendi leírások, belvárosi szakaszok) ----------
-// A megállósorok a MÁV-csoport helyi menetrendje (2026.09.01.) szerinti
-// járatleírásokat követik, a valós OSM megállónevekkel.
+// ---------- járatok (valós menetrendi leírások) ----------
+// Forrás: MÁV-csoport helyi menetrend, Zalaegerszeg. Csak a stabil,
+// ellenőrzött belvárosi / közeli járatok maradnak a szimulátorban.
 const ROUTE_DEFS = [
   {
     ref: "20",
-    name: "Belvárosi körjárat",
+    name: "Csertán Sándor utca – Kovács Károly tér – Gasparich utca",
     color: "#e8b53a",
-    // A valós menetrend szerinti útvonal (Csertán Sándor utca ► Kovács
-    // Károly tér ► Gasparich utca ► Csertán Sándor utca), rövid szakaszokkal.
+    // Érvényes: 2026.04.27-től. Körjárat a Csertán Sándor utcából.
     stops: [
-      "Zalaegerszeg, Csertán Sándor utca",
+      "Csertán Sándor utca",
       "Köztemető (Göcseji út)",
       "Éva presszó",
-      "Kórház, Göcseji út",
+      "Kórház főbejárat",
       "Rózsa liget",
       "Önkiszolgáló étterem",
       "Kovács Károly tér",
@@ -356,158 +383,81 @@ const ROUTE_DEFS = [
       "Ganz Ábrahám Szakközépiskola",
       "Landorhegyi út 60.",
       "Landorhegyi út 34.",
-      "Zalaegerszeg, Csertán Sándor utca",
-    ],
-  },
-  {
-    ref: "9",
-    name: "Kertváros – Páterdomb – Tesco – Autóbusz-állomás",
-    color: "#4ea3e0",
-    stops: [
-      "Kertvárosi forduló H",
-      "Kertvárosi ABC",
-      "Kertváros, Liszt Ferenc Általános Iskola",
-      "Kertváros, Szent Család óvoda",
-      "Kovács Károly tér",
-      "Páterdomb, Szegfű utca",
-      "Páterdomb, Kinizsi utca 78.",
-      "Páterdomb, Baross Gábor utca 59.",
-      "Tesco",
-      "Zalaegerszeg, autóbusz-állomás",
+      "Csertán Sándor utca",
     ],
   },
   {
     ref: "18",
-    name: "Vasútállomás – Széchenyi tér – Kertváros – Kovács Károly tér",
+    name: "Vasútállomás – Landorhegy – Kertváros – Landorhegy – Vasútállomás",
     color: "#8fc84a",
+    // Érvényes: 2026.09.14-től. Körjárat a Vasútállomástól.
     stops: [
       "Vasútállomás",
+      "Kórház",
+      "Városi fürdő (Göcseji út)",
+      "Köztemető (Göcseji út)",
+      "Göcseji úti ABC",
+      "Csertán Sándor utca",
+      "Landorhegyi út 20.",
+      "Fiú-diákotthon",
+      "Landorhegyi ABC",
+      "Platán sor - Gasparich utca",
+      "Olai bisztró",
+      "Olai templom (Interspar)",
+      "Zrínyi Gimnázium",
       "Széchenyi tér",
-      "Kovács Károly tér",
-      "Mártírok útja (Ady iskola)",
+      "Gyógyszertár (Kossuth utca)",
+      "Kórház",
+      "Városi fürdő (Göcseji út)",
       "Kertváros, Szent Család óvoda",
-      "Kertváros, Liszt Ferenc Általános Iskola",
+      "Kertváros, Liszt Ferenc Általános Isk.",
       "Kertvárosi ABC",
-      "Vasútállomás (ABC)",
+      "Kertváros, Eötvös József Általános Isk.",
+      "Kertváros, autóbusz-forduló",
+      "Hegyalja utca 42.",
+      "Hegyalja utca - Pálóczi utca",
+      "Hegyalja utca - Sas utca",
+      "Kertváros, Liszt Ferenc Általános Isk.",
+      "Kertváros, Szent Család óvoda",
+      "Éva presszó",
+      "Kórház főbejárat",
+      "Rózsa liget",
+      "Önkiszolgáló étterem",
+      "Kovács Károly tér",
+      "Kazinczy tér",
+      "Zrínyi Gimnázium",
+      "Olai templom (Interspar)",
+      "Olai bisztró",
+      "Platán sor - Gasparich utca",
+      "Landorhegyi ABC",
+      "Fiú-diákotthon",
+      "Göcsej áruház",
+      "Csertán Sándor utca",
+      "Köztemető (Göcseji út)",
+      "Éva presszó",
+      "Kórház főbejárat",
+      "Baross liget",
+      "Vasútállomás",
     ],
   },
   {
     ref: "3",
     name: "Vasútállomás – Kaszaháza – Nekeresd – Pózva",
     color: "#c85a68",
+    // Érvényes: 2026.04.27-től. A 13-as kertvárosi szakasz nélkül.
     stops: [
       "Vasútállomás",
-      "Széchenyi tér",
+      "Rózsa liget",
+      "Önkiszolgáló étterem",
       "Kovács Károly tér",
       "Kaszaháza",
+      "Zalaco Zrt.",
+      "Új köztemető, bejárati út",
       "Nekeresd",
+      "GARTNER Kft.",
+      "Pózva, Külsőkórház bejárati út",
+      "Pózva, autóbusz-forduló",
       "Pózva, Külsőkórház",
-      "Pózva autóbusz-forduló",
-    ],
-  },
-  {
-    ref: "22",
-    name: "Vasútállomás – Kertváros – Landorhegy – Csácsbozsok",
-    color: "#9a72d8",
-    stops: [
-      "Vasútállomás",
-      "Kertváros, Liszt Ferenc Általános Iskola",
-      "Kertváros, Szent Család óvoda",
-      "Landorhegyi ABC",
-      "Mártírok útja (Ady iskola)",
-      "Kovács Károly tér",
-      "Tesco",
-      "Csácsbozsok elágazó",
-      "Csácsbozsok, Csácsi utca",
-    ],
-  },
-  {
-    ref: "21",
-    name: "Csácsbozsok – Tesco – Mártírok útja – Kertváros",
-    color: "#3fb79b",
-    stops: [
-      "Csácsbozsok, Csácsi utca",
-      "Csácsbozsok elágazó",
-      "Tesco",
-      "Kovács Károly tér",
-      "Mártírok útja (Ady iskola)",
-      "Kertváros, Szent Család óvoda",
-      "Kertváros, Liszt Ferenc Általános Iskola",
-      "Kertvárosi ABC",
-      "Kertvárosi forduló H",
-    ],
-  },
-  {
-    ref: "5",
-    name: "Kertváros – Kovács Károly tér – Neszele – Ságod",
-    color: "#e0783a",
-    stops: [
-      "Kertvárosi forduló H",
-      "Kertvárosi ABC",
-      "Kovács Károly tér",
-      "Széchenyi tér",
-      "Neszele, autóbusz-forduló",
-      "Ságodi ipartelep",
-      "Ságod, Termál lakópark",
-      "Ságod, Termálfürdő (AquaCity)",
-      "Ságod, iskola",
-    ],
-  },
-  {
-    ref: "6",
-    name: "Autóbusz-állomás – Hűtőipari Zrt. – Szenterzsébethegy",
-    color: "#d8d2c4",
-    stops: [
-      "Zalaegerszeg, autóbusz-állomás",
-      "Hock János utca (Bíbor utca)",
-      "Hűtőipari Zrt.",
-      "Szenterzsébethegy elágazás",
-      "Szenterzsébethegy, kút",
-      "Szenterzsébethegy, Molnárház",
-      "Szenterzsébethegy, Újhegy",
-    ],
-  },
-  {
-    ref: "25",
-    name: "Olai bisztró – Kertváros – Kovács Károly tér",
-    color: "#7f9ae0",
-    stops: [
-      "Olai bisztró",
-      "Olai templom (Interspar)",
-      "Kertváros, Szent Család óvoda",
-      "Kertváros, Liszt Ferenc Általános Iskola",
-      "Mártírok útja (Ady iskola)",
-      "Kovács Károly tér",
-    ],
-  },
-  {
-    ref: "29",
-    name: "Vasútállomás – Kertváros – Landorhegy – Vasútállomás",
-    color: "#d46fb0",
-    stops: [
-      "Vasútállomás",
-      "Kertváros, Liszt Ferenc Általános Iskola",
-      "Landorhegyi ABC",
-      "Landorhegyi út 20.",
-      "Olai templom (Interspar)",
-      "Olai bisztró",
-      "Malom utca",
-      "Széchenyi tér",
-      "Vasútállomás (Kisposta)",
-    ],
-  },
-  {
-    ref: "19A",
-    name: "Kertváros – Kovács Károly tér – Autóbusz-állomás",
-    color: "#b8c34a",
-    stops: [
-      "Kertvárosi forduló H",
-      "Kertvárosi ABC",
-      "Kertváros, Liszt Ferenc Általános Iskola",
-      "Kertváros, Szent Család óvoda",
-      "Kovács Károly tér",
-      "Széchenyi tér",
-      "Zalaegerszeg, autóbusz-állomás",
     ],
   },
 ];
@@ -800,6 +750,92 @@ for (const r of routes) {
   );
 }
 
+// ---------- épületek szűrése: ne lógjanak az úttestre / útvonalra ----------
+// Egyes OSM-épületek átfedik az utak sávját, ezekbe a busz láthatatlanul
+// beleütközne. Csak azt tartjuk meg, amelyik az úttest és a járatok
+// félpályájától biztonsági távolságra van.
+function pointInPoly(x, z, p) {
+  let inside = false;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const xi = p[i], zi = p[i + 1], xj = p[j], zj = p[j + 1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function segDist2(px, pz, ax, az, bx, bz) {
+  const vx = bx - ax, vz = bz - az;
+  const l2 = vx * vx + vz * vz || 1;
+  let t = ((px - ax) * vx + (pz - az) * vz) / l2;
+  t = Math.max(0, Math.min(1, t));
+  const dx = px - (ax + vx * t), dz = pz - (az + vz * t);
+  return dx * dx + dz * dz;
+}
+function segsCross(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+const CORRIDOR_CELL = 50;
+const corridorGrid = new Map();
+function addCorridorSeg(x1, z1, x2, z2, half) {
+  const seg = { x1, z1, x2, z2, half };
+  const x0 = Math.floor((Math.min(x1, x2) - half) / CORRIDOR_CELL);
+  const x3 = Math.floor((Math.max(x1, x2) + half) / CORRIDOR_CELL);
+  const z0 = Math.floor((Math.min(z1, z2) - half) / CORRIDOR_CELL);
+  const z3 = Math.floor((Math.max(z1, z2) + half) / CORRIDOR_CELL);
+  for (let cx = x0; cx <= x3; cx++)
+    for (let cz = z0; cz <= z3; cz++) {
+      const k = cx + "," + cz;
+      if (!corridorGrid.has(k)) corridorGrid.set(k, []);
+      corridorGrid.get(k).push(seg);
+    }
+}
+for (const r of roads) {
+  for (let i = 0; i < r.p.length - 2; i += 2)
+    addCorridorSeg(r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], r.w / 2 + 0.8);
+}
+for (const r of routes) {
+  for (let i = 0; i < r.path.length - 1; i++)
+    addCorridorSeg(r.path[i][0], r.path[i][1], r.path[i + 1][0], r.path[i + 1][1], 2.4);
+}
+function buildingHitsCorridor(b) {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < b.p.length; i += 2) {
+    minX = Math.min(minX, b.p[i]); maxX = Math.max(maxX, b.p[i]);
+    minZ = Math.min(minZ, b.p[i + 1]); maxZ = Math.max(maxZ, b.p[i + 1]);
+  }
+  const x0 = Math.floor(minX / CORRIDOR_CELL), x1 = Math.floor(maxX / CORRIDOR_CELL);
+  const z0 = Math.floor(minZ / CORRIDOR_CELL), z1 = Math.floor(maxZ / CORRIDOR_CELL);
+  const seen = new Set();
+  for (let cx = x0; cx <= x1; cx++)
+    for (let cz = z0; cz <= z1; cz++) {
+      const arr = corridorGrid.get(cx + "," + cz);
+      if (!arr) continue;
+      for (const s of arr) {
+        if (seen.has(s)) continue;
+        seen.add(s);
+        const h2 = s.half * s.half;
+        if (maxX < Math.min(s.x1, s.x2) - s.half || minX > Math.max(s.x1, s.x2) + s.half ||
+            maxZ < Math.min(s.z1, s.z2) - s.half || minZ > Math.max(s.z1, s.z2) + s.half) continue;
+        // épületcsúcs a sávon belül
+        let hit = false;
+        for (let i = 0; i < b.p.length - 2 && !hit; i += 2) {
+          if (segDist2(b.p[i], b.p[i + 1], s.x1, s.z1, s.x2, s.z2) < h2) hit = true;
+        }
+        // útszegmens végpontja az épületben
+        if (!hit && (pointInPoly(s.x1, s.z1, b.p) || pointInPoly(s.x2, s.z2, b.p))) hit = true;
+        // élkereszteződés
+        for (let i = 0; i < b.p.length - 2 && !hit; i += 2) {
+          const j = (i + 2) % (b.p.length - 2);
+          if (segsCross([b.p[i], b.p[i + 1]], [b.p[j], b.p[j + 1]], [s.x1, s.z1], [s.x2, s.z2])) hit = true;
+        }
+        if (hit) return true;
+      }
+    }
+  return false;
+}
+const keptBuildings = buildings.filter((b) => !buildingHitsCorridor(b));
+console.log(`épület szűrés: ${buildings.length} -> ${keptBuildings.length} (${buildings.length - keptBuildings.length} eltávolítva az útról)`);
+
 const city = {
   meta: {
     name: "Zalaegerszeg",
@@ -808,12 +844,12 @@ const city = {
     generated: new Date().toISOString(),
     stopsSource: "OpenStreetMap (ODbL)",
     routesSource:
-      "MÁV-csoport / Volánbusz zalaegerszegi helyi menetrend (2026.09.01.)",
+      "MÁV-csoport helyi menetrend, Zalaegerszeg (2026.04.27 / 2026.09.14)",
   },
   bounds: { minX: -1500, maxX: 1750, minZ: -1500, maxZ: 1500 },
   roads,
   walkways,
-  buildings,
+  buildings: keptBuildings,
   areas,
   rails,
   stops: stopList,
@@ -830,7 +866,7 @@ fs.writeFileSync(OUT, js, "utf8");
 const kb = (fs.statSync(OUT).size / 1024).toFixed(0);
 console.log(`\nKész: ${OUT} (${kb} KB)`);
 console.log(
-  `utak: ${roads.length}, sétány: ${walkways.length}, épület: ${buildings.length}, zöld: ${areas.length}, megálló: ${stopList.length}, járat: ${routes.length}`
+  `utak: ${roads.length}, sétány: ${walkways.length}, épület: ${keptBuildings.length}, zöld: ${areas.length}, megálló: ${stopList.length}, járat: ${routes.length}`
 );
 
 
